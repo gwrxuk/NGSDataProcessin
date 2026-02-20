@@ -1,0 +1,87 @@
+"""
+NGS Pipeline - Snakemake
+FastQC -> BWA alignment -> SAMtools
+Uses ngs-pipeline Docker image
+"""
+
+configfile: "config.yaml"
+
+# Resolve paths relative to Snakefile
+WORKFLOW_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.normpath(os.path.join(WORKFLOW_DIR, config["data_dir"]))
+INPUT_DIR = os.path.join(DATA_DIR, "input")
+OUTPUT_DIR = os.path.join(DATA_DIR, "output")
+REF_DIR = os.path.join(DATA_DIR, "reference")
+
+REFERENCE = os.path.join(REF_DIR, config["reference"])
+THREADS = config.get("threads", 4)
+CONTAINER = config.get("container", "ngs-pipeline:latest")
+
+# Discover FASTQ files (support .fastq.gz and .fq.gz)
+_fastq = glob_wildcards(os.path.join(INPUT_DIR, "{sample}.fastq.gz")).sample
+_fq = glob_wildcards(os.path.join(INPUT_DIR, "{sample}.fq.gz")).sample
+FASTQ_FILES = list(set(_fastq) | set(_fq))
+
+rule all:
+    """Final outputs: FastQC reports and alignment stats."""
+    input:
+        expand(os.path.join(OUTPUT_DIR, "fastqc", "{sample}_fastqc.html"), sample=FASTQ_FILES),
+        expand(os.path.join(OUTPUT_DIR, "{sample}.flagstat.txt"), sample=FASTQ_FILES),
+
+rule fastqc:
+    """Run FastQC on raw FASTQ."""
+    input:
+        fastq = os.path.join(INPUT_DIR, "{sample}.fastq.gz"),
+    output:
+        html = os.path.join(OUTPUT_DIR, "fastqc", "{sample}_fastqc.html"),
+        zip = os.path.join(OUTPUT_DIR, "fastqc", "{sample}_fastqc.zip"),
+    container: f"docker://{CONTAINER}"
+    threads: THREADS
+    shell:
+        "fastqc -o {params.outdir} -t {threads} {input.fastq} 2>/dev/null || true"
+    params:
+        outdir = os.path.join(OUTPUT_DIR, "fastqc"),
+
+rule bwa_index:
+    """Index reference genome for BWA."""
+    input:
+        ref = REFERENCE,
+    output:
+        bwt = REFERENCE + ".bwt",
+    container: f"docker://{CONTAINER}"
+    shell:
+        "bwa index {input.ref}"
+
+rule bwa_align:
+    """Align reads with BWA mem."""
+    input:
+        fastq = os.path.join(INPUT_DIR, "{sample}.fastq.gz"),
+        ref = REFERENCE,
+        bwt = REFERENCE + ".bwt",
+    output:
+        bam = os.path.join(OUTPUT_DIR, "{sample}.sorted.bam"),
+    container: f"docker://{CONTAINER}"
+    threads: THREADS
+    shell:
+        "bwa mem -t {threads} {input.ref} {input.fastq} | samtools sort -@ {threads} -o {output.bam} -"
+
+rule samtools_index:
+    """Index BAM file."""
+    input:
+        bam = os.path.join(OUTPUT_DIR, "{sample}.sorted.bam"),
+    output:
+        bai = os.path.join(OUTPUT_DIR, "{sample}.sorted.bam.bai"),
+    container: f"docker://{CONTAINER}"
+    shell:
+        "samtools index {input.bam}"
+
+rule samtools_flagstat:
+    """Generate alignment statistics."""
+    input:
+        bam = os.path.join(OUTPUT_DIR, "{sample}.sorted.bam"),
+        bai = os.path.join(OUTPUT_DIR, "{sample}.sorted.bam.bai"),
+    output:
+        flagstat = os.path.join(OUTPUT_DIR, "{sample}.flagstat.txt"),
+    container: f"docker://{CONTAINER}"
+    shell:
+        "samtools flagstat {input.bam} > {output.flagstat}"

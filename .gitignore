@@ -1,0 +1,35 @@
+# Data (large files, downloaded)
+data/input/*.fastq*
+data/input/*.fq*
+data/output/
+data/reference/*.fa
+data/reference/*.bwt
+data/reference/*.pac
+data/reference/*.ann
+data/reference/*.amb
+data/reference/*.sa
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Nextflow
+work/
+.nextflow/
+.nextflow.log*
+
+# Snakemake
+.snakemake/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

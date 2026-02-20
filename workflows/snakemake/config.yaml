@@ -1,0 +1,6 @@
+# Snakemake NGS pipeline config
+
+data_dir: "../data"
+reference: "reference.fa"
+threads: 4
+container: "ngs-pipeline:latest"

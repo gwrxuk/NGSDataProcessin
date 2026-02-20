@@ -1,0 +1,18 @@
+version: "3.8"
+
+services:
+  ngs-pipeline:
+    build: .
+    image: ngs-pipeline:latest
+    container_name: ngs-pipeline
+    volumes:
+      - ./data/input:/data/input:ro
+      - ./data/output:/data/output
+      - ./data/reference:/data/reference
+    environment:
+      - THREADS=4
+    # Run pipeline by default; override: docker-compose run ngs-pipeline fastqc ...
+    command: ["/opt/run_pipeline.sh"]
+    # For interactive use:
+    # docker-compose run --rm ngs-pipeline bash
+
